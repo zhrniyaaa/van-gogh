@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>storybg.py — Visual Studio Code [ASCII Art]</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --vscode-bg: #1e1e1e;
+      --vscode-sidebar: #181818;
+      --vscode-terminal-bg: #050507;
+      --vscode-border: #2b2b2b;
+      --vscode-text: #cccccc;
+      --vscode-muted: #858585;
+      --vscode-status-bg: #007acc;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090706;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--vscode-text);
+    }
+
+    /* Фон ночной комнаты для режима перспективы */
+    .room-backdrop {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 8%, rgba(217, 119, 6, 0.28) 0%, rgba(120, 53, 15, 0.14) 30%, transparent 65%),
+        radial-gradient(circle at 20% 85%, rgba(30, 58, 138, 0.16) 0%, transparent 50%),
+        linear-gradient(180deg, #160d08 0%, #090706 45%, #050505 100%);
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body.camera-mode .room-backdrop {
+      opacity: 1;
+    }
+
+    /* Тёплая вывеска на заднем плане в режиме съёмки */
+    .theater-sign {
+      position: fixed;
+      top: 1.5%;
+      left: 50%;
+      transform: translateX(-50%) perspective(500px) rotateX(8deg);
+      padding: 6px 26px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(180, 83, 9, 0.28), rgba(120, 53, 15, 0.18));
+      border: 1px solid rgba(245, 158, 11, 0.22);
+      color: rgba(253, 224, 71, 0.35);
+      font-family: 'Playfair Display', serif;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      font-size: clamp(12px, 1.5vw, 18px);
+      text-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+      filter: blur(1.2px);
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    body.camera-mode .theater-sign {
+      opacity: 1;
+    }
+
+    /* Сцена и 3D-перспектива экрана */
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      transition: padding 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body.camera-mode .stage {
+      padding: clamp(16px, 4vh, 42px) clamp(14px, 4vw, 52px);
+    }
+
+    .laptop-shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--vscode-bg);
+      overflow: hidden;
+      transition:
+        transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 0.55s ease,
+        box-shadow 0.55s ease,
+        border-color 0.55s ease;
+      transform-origin: center center;
+      position: relative;
+    }
+
+    body.camera-mode .laptop-shell {
+      border-radius: 14px;
+      border: 10px solid #121214;
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.9),
+        0 0 60px rgba(37, 99, 235, 0.16),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      transform: perspective(1350px) rotateY(-6.5deg) rotateX(2.5deg) rotateZ(-0.6deg) scale(0.96);
+    }
+
+    /* Лёгкий блик и сканлайны матрицы в режиме камеры */
+    .screen-glare {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 30;
+      background:
+        linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 38%, transparent 42%),
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.14) 0px,
+          rgba(0, 0, 0, 0.14) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      transition: opacity 0.5s ease;
+    }
+
+    body.camera-mode .screen-glare {
+      opacity: 1;
+    }
+
+    /* Моноширинный код */
+    .code-font {
+      font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
+    }
+
+    /* Подсветка синтаксиса Python */
+    .py-kw { color: #569cd6; }
+    .py-ctrl { color: #c586c0; }
+    .py-fn { color: #dcdcaa; }
+    .py-var { color: #9cdcfe; }
+    .py-mod { color: #4ec9b0; }
+    .py-num { color: #b5cea8; }
+    .py-str { color: #ce9178; }
+    .py-op { color: #d4d4d4; }
+    .py-cm { color: #6a9955; font-style: italic; }
+
+    /* Панель терминала и плавное разворачивание */
+    .terminal-pane {
+      background-color: var(--vscode-terminal-bg);
+      border-top: 1px solid #2b2b2b;
+      display: flex;
+      flex-direction: column;
+      min-height: 84px;
+      height: 16%;
+      position: relative;
+      z-index: 10;
+    }
+
+    .terminal-pane.animated-transition {
+      transition: height 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .terminal-pane.expanded {
+      height: 76%;
+    }
+
+    /* Разделитель для ручного изменения высоты */
+    .sash-horizontal {
+      height: 5px;
+      width: 100%;
+      cursor: ns-resize;
+      position: absolute;
+      top: -3px;
+      left: 0;
+      z-index: 20;
+      background: transparent;
+      transition: background-color 0.15s ease;
+    }
+
+    .sash-horizontal:hover,
+    .sash-horizontal.dragging {
+      background-color: #007acc;
+    }
+
+    /* Кастомный скроллбар терминала */
+    .terminal-scrollbar {
+      width: 10px;
+      background: rgba(255, 255, 255, 0.02);
+      border-left: 1px solid rgba(255, 255, 255, 0.04);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .terminal-scrollbar-thumb {
+      width: 100%;
+      height: 28%;
+      background: rgba(121, 121, 121, 0.4);
+      border-radius: 3px;
+    }
+
+    /* Canvas для сверхчёткого и сверхбыстрого рендера цветного ASCII */
+    #ascii-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background-color: #050507;
+    }
+
+    /* Полупрозрачная панель управления (скрывается при бездействии) */
+    .hud-controls {
+      position: fixed;
+      bottom: 34px;
+      right: 18px;
+      z-index: 50;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(20, 20, 24, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .hud-controls.hud-hidden {
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #e4e4e7;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+
+    .hud-btn.active {
+      background: rgba(37, 99, 235, 0.35);
+      border-color: rgba(59, 130, 246, 0.65);
+      color: #93c5fd;
+    }
+
+    .hud-select {
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #e4e4e7;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .hud-select option {
+      background: #18181b;
+      color: #f4f4f5;
+    }
+  </style>
+</head>
+<body>
+  <!-- Фон ночной комнаты и размытая вывеска для режима съёмки -->
+  <div class="room-backdrop"></div>
+  <div class="theater-sign">PARAMOUNT THEATRE</div>
+
+  <!-- Основная сцена -->
+  <div class="stage" id="stage">
+    <div class="laptop-shell" id="laptop-shell">
+      <div class="screen-glare"></div>
+
+      <!-- Верхняя панель вкладок VS Code -->
+      <header class="h-9 bg-[#181818] border-b border-[#2b2b2b] flex items-center justify-between px-2 shrink-0">
+        <div class="flex items-center h-full overflow-hidden">
+          <!-- Иконка меню / боковой панели -->
+          <div class="flex items-center gap-1.5 px-2.5 text-[#858585] mr-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#3a3a3a] inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#3a3a3a] inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#3a3a3a] inline-block"></span>
+          </div>
+
+          <!-- Активная вкладка storybg.py -->
+          <div class="h-full bg-[#1e1e1e] border-t-2 border-t-[#007acc] border-r border-r-[#2b2b2b] px-3 flex items-center gap-2 text-xs text-white">
+            <!-- Иконка Python -->
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none">
+              <path d="M11.9 2C7.4 2 7.8 3.9 7.8 3.9V6h4.2v.7H6.1S3 6.3 3 10.9c0 4.6 2.7 4.4 2.7 4.4h1.6v-2.1s-.1-2.7 2.6-2.7h4.4s2.5.1 2.5-2.4V4.5S17.2 2 11.9 2zm-2.4 1.5c.4 0 .8.3.8.8 0 .4-.3.8-.8.8-.4 0-.8-.3-.8-.8 0-.4.4-.8.8-.8z" fill="#387EB8"/>
+              <path d="M12.1 22c4.5 0 4.1-1.9 4.1-1.9V18H12v-.7h5.9s3.1.4 3.1-4.2c0-4.6-2.7-4.4-2.7-4.4h-1.6v2.1s.1 2.7-2.6 2.7H9.7s-2.5-.1-2.5 2.4v3.6S6.8 22 12.1 22zm2.4-1.5c-.4 0-.8-.3-.8-.8 0-.4.3-.8.8-.8.4 0 .8.3.8.8 0 .4-.4.8-.8.8z" fill="#FFE052"/>
+            </svg>
+            <span class="code-font tracking-tight font-medium">storybg.py</span>
+            <!-- Индикатор несохранённых изменений + крестик -->
+            <span class="w-2 h-2 rounded-full bg-[#cccccc] opacity-80 ml-0.5" title="Unsaved changes"></span>
+            <span class="text-[#858585] hover:text-white text-sm leading-none ml-0.5 cursor-pointer">×</span>
+          </div>
+        </div>
+
+        <!-- Правые иконки действий в заголовке редактора -->
+        <div class="hidden sm:flex items-center gap-3 pr-2 text-[#858585] text-xs">
+          <button id="btn-run-code" title="Run Python File in Terminal" class="hover:text-emerald-400 transition-colors flex items-center gap-1 cursor-pointer">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.5v11l9-5.5-9-5.5z"/>
+            </svg>
+          </button>
+          <svg class="w-3.5 h-3.5 opacity-75" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M14 2H2v12h12V2zM3 3h4v10H3V3zm5 10V3h5v10H8z"/>
+          </svg>
+          <span class="tracking-widest opacity-75">•••</span>
+        </div>
+      </header>
+
+      <!-- Хлебные крошки пути файла -->
+      <div class="h-6 bg-[#1e1e1e] border-b border-[#252526] px-4 flex items-center gap-1.5 text-[11px] text-[#858585] shrink-0 overflow-hidden">
+        <span>ascii-engine</span>
+        <span>›</span>
+        <span>shaders</span>
+        <span>›</span>
+        <span class="text-[#cccccc]">storybg.py</span>
+        <span>›</span>
+        <span class="text-[#dcdcaa] code-font">starry_night(u, v, t)</span>
+      </div>
+
+      <!-- Область редактора Python-кода -->
+      <main id="editor-pane" class="flex-1 bg-[#1e1e1e] overflow-hidden flex text-xs sm:text-[13px] leading-[1.45] code-font relative">
+        <!-- Номера строк -->
+        <div class="w-11 sm:w-14 py-2 pr-3 text-right text-[#6e7681] select-none shrink-0 bg-[#1e1e1e]">
+          <div>526</div>
+          <div>527</div>
+          <div>528</div>
+          <div>529</div>
+          <div>530</div>
+          <div>531</div>
+          <div>532</div>
+          <div>533</div>
+          <div>534</div>
+          <div>535</div>
+          <div>536</div>
+          <div>537</div>
+          <div>538</div>
+          <div>539</div>
+          <div>540</div>
+          <div class="text-[#c6c6c6] font-semibold">541</div>
+          <div>542</div>
+          <div>543</div>
+          <div>544</div>
+          <div>545</div>
+          <div>546</div>
+        </div>
+
+        <!-- Подсвеченный Python код -->
+        <div class="flex-1 py-2 pr-4 overflow-hidden whitespace-pre text-[#d4d4d4]">
+<div><span class="py-kw">def</span> <span class="py-fn">starry_night</span>(<span class="py-var">u</span>, <span class="py-var">v</span>, <span class="py-var">t</span>):</div>
+<div>    <span class="py-cm"># Vincent van Gogh "The Starry Night" (1889) — pure graphic impasto glyphs</span></div>
+<div>    <span class="py-var">uu</span>, <span class="py-var">vv</span> = <span class="py-var">u</span>.<span class="py-fn">copy</span>(), <span class="py-var">v</span>.<span class="py-fn">copy</span>()</div>
+<div>    <span class="py-ctrl">for</span> (<span class="py-var">cx</span>, <span class="py-var">cy</span>, <span class="py-var">sg</span>, <span class="py-var">spin</span>, <span class="py-var">ph</span>) <span class="py-kw">in</span> <span class="py-var">VORTEX_PAIRS</span>:</div>
+<div>        <span class="py-var">dx</span>, <span class="py-var">dy</span> = <span class="py-var">uu</span> - <span class="py-var">cx</span>, <span class="py-var">vv</span> - <span class="py-var">cy</span></div>
+<div>        <span class="py-var">r2</span> = <span class="py-var">dx</span> * <span class="py-var">dx</span> + <span class="py-var">dy</span> * <span class="py-var">dy</span></div>
+<div>        <span class="py-var">ang</span> = <span class="py-var">spin</span> * <span class="py-mod">np</span>.<span class="py-fn">exp</span>(-<span class="py-var">r2</span> / (<span class="py-num">2.0</span> * <span class="py-var">sg</span> * <span class="py-var">sg</span>)) + <span class="py-num">0.20</span> * <span class="py-mod">np</span>.<span class="py-fn">sin</span>(<span class="py-var">t</span> * <span class="py-num">1.1</span> + <span class="py-var">ph</span>)</div>
+<div>        <span class="py-var">ca</span>, <span class="py-var">sa</span> = <span class="py-mod">np</span>.<span class="py-fn">cos</span>(<span class="py-var">ang</span>), <span class="py-mod">np</span>.<span class="py-fn">sin</span>(<span class="py-var">ang</span>)</div>
+<div>        <span class="py-var">uu</span> = <span class="py-var">cx</span> + <span class="py-var">dx</span> * <span class="py-var">ca</span> - <span class="py-var">dy</span> * <span class="py-var">sa</span></div>
+<div>        <span class="py-var">vv</span> = <span class="py-var">cy</span> + <span class="py-var">dx</span> * <span class="py-var">sa</span> + <span class="py-var">dy</span> * <span class="py-var">ca</span></div>
+<div>    <span class="py-var">cypress</span> = <span class="py-fn">eval_cypress_flame</span>(<span class="py-var">u</span>, <span class="py-var">v</span>, <span class="py-var">t</span>)</div>
+<div>    <span class="py-var">celestial</span> = <span class="py-fn">eval_stars_and_crescent</span>(<span class="py-var">u</span>, <span class="py-var">v</span>, <span class="py-var">t</span>)</div>
+<div>    <span class="py-var">village</span> = <span class="py-fn">eval_saint_remy_and_alps</span>(<span class="py-var">u</span>, <span class="py-var">v</span>)</div>
+<div>    <span class="py-var">glyphs</span> = <span class="py-str">" .:-=~≈/\\|()*+#@░▒▓"</span></div>
+<div class="bg-[#282828]/80 border-l-2 border-[#007acc] -ml-2 pl-2">    <span class="py-ctrl">return</span> <span class="py-fn">render_impasto_ansi</span>(<span class="py-var">uu</span>, <span class="py-var">vv</span>, <span class="py-var">cypress</span>, <span class="py-var">celestial</span>, <span class="py-var">village</span>, <span class="py-var">glyphs</span>)<span class="inline-block w-[2px] h-3.5 bg-[#aeafad] align-middle ml-0.5 animate-pulse"></span></div>
+<div></div>
+<div><span class="py-ctrl">if</span> <span class="py-var">__name__</span> == <span class="py-str">"__main__"</span>:</div>
+<div>    <span class="py-fn">stream_terminal_canvas</span>(<span class="py-var">grid</span>=(<span class="py-num">160</span>, <span class="py-num">72</span>), <span class="py-var">fps</span>=<span class="py-num">24</span>)</div>
+        </div>
+      </main>
+
+      <!-- Нижняя панель терминала VS Code -->
+      <section id="terminal-pane" class="terminal-pane animated-transition">
+        <!-- Перетаскиваемый разделитель -->
+        <div id="sash" class="sash-horizontal" title="Drag to resize terminal"></div>
+
+        <!-- Вкладки терминала -->
+        <div class="h-8 px-3 sm:px-4 flex items-center justify-between border-b border-[#1c1c1e] bg-[#0a0a0c] shrink-0 text-[11px] tracking-wide">
+          <div class="flex items-center gap-4 sm:gap-5 overflow-x-auto no-scrollbar">
+            <span class="text-[#858585] hover:text-[#cccccc] cursor-pointer hidden md:inline">PROBLEMS</span>
+            <span class="text-[#858585] hover:text-[#cccccc] cursor-pointer hidden sm:inline">OUTPUT</span>
+            <span class="text-[#858585] hover:text-[#cccccc] cursor-pointer">DEBUG CONSOLE</span>
+            <span class="text-[#858585] hover:text-[#cccccc] cursor-pointer">PORTS</span>
+            <span class="text-white font-medium border-b border-[#007acc] py-1.5 cursor-pointer">TERMINAL</span>
+            <span class="text-[#858585] hover:text-[#cccccc] cursor-pointer">OUTLINE</span>
+          </div>
+
+          <!-- Правая панель терминала: профиль оболочки и кнопка развернуть/свернуть -->
+          <div class="flex items-center gap-2.5 text-[#858585] shrink-0">
+            <div class="hidden sm:flex items-center gap-1.5 text-[11px] text-[#cccccc]">
+              <svg class="w-3.5 h-3.5 text-[#38bdf8]" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M2 3l5 5-5 5V3zm6 9h6v1H8v-1z"/>
+              </svg>
+              <span class="code-font">python</span>
+            </div>
+            <button id="btn-toggle-expand" title="Toggle Terminal Height" class="p-1 hover:text-white hover:bg-white/10 rounded transition-colors cursor-pointer">
+              <svg id="icon-chevron" class="w-3.5 h-3.5 transition-transform duration-300" viewBox="0 0 16 16" fill="currentColor">
+                <path fill-rule="evenodd" d="M3.646 10.354a.5.5 0 0 0 .708 0L8 6.707l3.646 3.647a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 0 0 0 .708z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Рабочая область вывода ASCII-арта + скроллбар -->
+        <div class="flex-1 flex overflow-hidden relative bg-[#05070d]">
+          <div id="canvas-wrapper" class="flex-1 h-full overflow-hidden relative p-0.5 sm:p-1">
+            <canvas id="ascii-canvas"></canvas>
+          </div>
+          <div class="terminal-scrollbar">
+            <div class="terminal-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Нижняя строка состояния VS Code -->
+      <footer class="h-[22px] bg-[#007acc] text-white text-[11px] px-2.5 flex items-center justify-between shrink-0 z-20">
+        <div class="flex items-center gap-3">
+          <span class="flex items-center gap-1 font-medium">
+            <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M5 3.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0zm0 2.122a2.25 2.25 0 1 0-1.5 0v.878A2.25 2.25 0 0 0 5.75 8.5h1.5v2.128a2.251 2.251 0 1 0 1.5 0V8.5h1.5a2.25 2.25 0 0 0 2.25-2.25v-.878a2.25 2.25 0 1 0-1.5 0v.878a.75.75 0 0 1-.75.75h-4.5A.75.75 0 0 1 5 6.25v-.878zm3.75 7.378a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0zm3-8.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5z"/>
+            </svg>
+            main*
+          </span>
+          <span class="hidden sm:inline opacity-90">0⊗ 0⚠</span>
+          <span id="status-grid-info" class="hidden md:inline opacity-90 code-font text-[10px]">STARRY NIGHT 160×72 @ 24 FPS</span>
+        </div>
+
+        <div class="flex items-center gap-3 sm:gap-4">
+          <span>Ln 541, Col 1</span>
+          <span class="hidden sm:inline">Spaces: 4</span>
+          <span class="hidden md:inline">UTF-8</span>
+          <span class="hidden md:inline">LF</span>
+          <span class="font-medium">Python</span>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Ненавязчивая полупрозрачная панель управления (скрывается при бездействии) -->
+  <div id="hud-controls" class="hud-controls">
+    <button id="btn-replay" class="hud-btn" title="Перезапустить вступление и раскрытие терминала (R)">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+        <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+      </svg>
+      <span>Replay</span>
+    </button>
+
+    <select id="select-brush" class="hud-select" title="Стиль и детализация мазков импасто">
+      <option value="impasto" selected>Van Gogh Impasto</option>
+      <option value="fine">Fine Brush Strokes</option>
+      <option value="ultra_dense">Ultra HD Dense</option>
+    </select>
+
+    <label class="hud-btn gap-2 cursor-pointer" title="Скорость течения вихрей">
+      <span class="text-[11px] text-[#a1a1aa]">Swirl</span>
+      <input id="range-speed" type="range" min="0.2" max="2.2" step="0.1" value="1.0" class="w-16 accent-blue-500 cursor-pointer" />
+      <span id="speed-val" class="code-font text-[10.5px] text-blue-300 w-7 text-right">1.0×</span>
+    </label>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. КОНФИГУРАЦИЯ КООРДИНАТ «ЗВЁЗДНОЙ НОЧИ» ВАН ГОГА (1889)
+      // =========================================================================
+      // Разрешённый набор графических символов (строго БЕЗ букв и цифр):
+      // ' ', '.', ':', '-', '=', '~', '≈', '/', '\\', '|', '(', ')', '*', '+', '#', '@', '░', '▒', '▓'
+
+      // 11 узнаваемых звёзд (включая крупную Венеру правее кипариса)
+      const STARS = [
+        { u: 0.315, v: 0.440, r: 0.044, phase: 0.2, venus: true },  // Венера (ярчайшая утренняя звезда)
+        { u: 0.072, v: 0.240, r: 0.025, phase: 1.1 },
+        { u: 0.215, v: 0.145, r: 0.032, phase: 2.3 },
+        { u: 0.348, v: 0.095, r: 0.028, phase: 0.7 },
+        { u: 0.392, v: 0.232, r: 0.029, phase: 3.1 },
+        { u: 0.515, v: 0.090, r: 0.035, phase: 1.8 },
+        { u: 0.642, v: 0.145, r: 0.027, phase: 2.9 },
+        { u: 0.685, v: 0.312, r: 0.031, phase: 0.5 },
+        { u: 0.775, v: 0.115, r: 0.026, phase: 4.0 },
+        { u: 0.488, v: 0.505, r: 0.024, phase: 1.5 },
+        { u: 0.785, v: 0.455, r: 0.026, phase: 2.6 }
+      ];
+
+      // Полумесяц в правом верхнем углу
+      const MOON = { u: 0.895, v: 0.165, rOuter: 0.056, rHalo: 0.138 };
+
+      // =========================================================================
+      // 2. СОСТОЯНИЕ ПРИЛОЖЕНИЯ И DOM-ЭЛЕМЕНТЫ
+      // =========================================================================
+      const canvas = document.getElementById('ascii-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const canvasWrapper = document.getElementById('canvas-wrapper');
+      const terminalPane = document.getElementById('terminal-pane');
+      const sash = document.getElementById('sash');
+      const iconChevron = document.getElementById('icon-chevron');
+      const statusGridInfo = document.getElementById('status-grid-info');
+
+      const hudControls = document.getElementById('hud-controls');
+      const btnReplay = document.getElementById('btn-replay');
+      const btnToggleExpand = document.getElementById('btn-toggle-expand');
+      const btnRunCode = document.getElementById('btn-run-code');
+      const selectBrush = document.getElementById('select-brush');
+      const rangeSpeed = document.getElementById('range-speed');
+      const speedVal = document.getElementById('speed-val');
+
+      let state = {
+        cols: 160,
+        rows: 72,
+        charW: 6.0,
+        charH: 8.5,
+        fontSize: 9.5,
+        brushStyle: 'impasto',
+        speed: 1.0,
+        targetFps: 24,
+        lastFrameTime: 0,
+        simTime: 0,
+        frameCount: 0,
+        introStartTime: performance.now(),
+        introActive: true,
+        isExpanded: false
+      };
+
+      function clamp01(x) {
+        return x < 0 ? 0 : x > 1 ? 1 : x;
+      }
+
+      function mixRGB(c1, c2, t) {
+        const k = clamp01(t);
+        return [
+          (c1[0] + (c2[0] - c1[0]) * k) | 0,
+          (c1[1] + (c2[1] - c1[1]) * k) | 0,
+          (c1[2] + (c2[2] - c1[2]) * k) | 0
+        ];
+      }
+
+      // =========================================================================
+      // 3. РАСЧЁТ ВЫСОКОДЕТАЛИЗИРОВАННОЙ СЕТКИ (~160×72 СИМВОЛОВ)
+      // =========================================================================
+      function resizeCanvas() {
+        try {
+          const rect = canvasWrapper.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.floor(rect.width * dpr);
+          canvas.height = Math.floor(rect.height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          // Подбираем высокую плотность (~160 колонок на десктопе, ~110 на планшете, ~80 на телефоне)
+          const densityBoost = state.brushStyle === 'ultra_dense' ? 1.15 : 1.0;
+          const baseCols = rect.width < 560 ? 84 : rect.width < 960 ? 124 : 160;
+          const targetCols = Math.round(baseCols * densityBoost);
+
+          const computedFontSize = Math.max(6.2, Math.min(11.5, (rect.width / targetCols) * 1.65));
+          state.fontSize = computedFontSize;
+
+          ctx.font = `600 ${state.fontSize}px "JetBrains Mono", "Consolas", monospace`;
+          const metrics = ctx.measureText('M');
+          state.charW = Math.max(3.8, metrics.width);
+          state.charH = Math.max(5.8, state.fontSize * 0.96); // Плотный межстрочный интервал для цельности картины
+
+          state.cols = Math.max(50, Math.floor(rect.width / state.charW));
+          state.rows = Math.max(28, Math.floor(rect.height / state.charH));
+
+          if (statusGridInfo) {
+            statusGridInfo.textContent = `STARRY NIGHT ${state.cols}×${state.rows} @ ${state.targetFps} FPS`;
+          }
+        } catch (err) {
+          console.error('Canvas resize error:', err);
+        }
+      }
+
+      const resizeObserver = new ResizeObserver(() => {
+        resizeCanvas();
+      });
+      resizeObserver.observe(canvasWrapper);
+
+      // =========================================================================
+      // 4. НАПРАВЛЕННЫЕ ГРАФИЧЕСКИЕ МАЗКИ ИМПАСТО (БЕЗ БУКВ И ЦИФР)
+      // =========================================================================
+      function pickImpastoGlyph(angleRad, energy, domain, brushStyle, phaseSeed) {
+        // Нормализуем угол касательной в диапазон [0..PI)
+        let a = angleRad % Math.PI;
+        if (a < 0) a += Math.PI;
+        const deg = (a * 180) / Math.PI; // 0..180 градусов
+
+        // 1. КИПАРИС: глубокие тёмные блоки и восходящие пламенные штрихи
+        if (domain === 'cypress') {
+          if (brushStyle === 'ultra_dense') {
+            if (energy > 0.72) return '▓';
+            if (energy > 0.48) return '▒';
+            if (energy > 0.28) return '░';
+            return '|';
+          }
+          if (brushStyle === 'fine') {
+            return energy > 0.6 ? '|' : energy > 0.35 ? '/' : ':';
+          }
+          // Van Gogh Impasto: чередование плотной кроны и пламенных языков
+          if (energy > 0.76) return '▓';
+          if (energy > 0.58) return phaseSeed > 0.5 ? '▒' : '|';
+          if (deg < 55) return '/';
+          if (deg > 125) return '\\';
+          return energy > 0.34 ? '|' : '(';
+        }
+
+        // 2. ЗВЁЗДЫ И ПОЛУМЕСЯЦ: яркое ядро и концентрические круги свечения
+        if (domain === 'celestial') {
+          if (energy > 0.88) return '@';
+          if (energy > 0.75) return '#';
+          if (energy > 0.62) return '*';
+          if (energy > 0.48) return '+';
+          if (energy > 0.32) return phaseSeed > 0.5 ? '(' : ')';
+          if (energy > 0.18) return ':';
+          return '.';
+        }
+
+        // 3. ГОРОДОК СЕН-РЕМИ, ШПИЛЬ И ХОЛМЫ АЛЬП
+        if (domain === 'village') {
+          if (energy > 0.88) return '▓'; // Яркие окна или освещённый край шпиля
+          if (energy > 0.72) return '#';
+          if (energy > 0.55) return '▒';
+          if (energy > 0.38) return '=';
+          if (energy > 0.22) return '-';
+          return '░';
+        }
+
+        // 4. НЕБЕСНЫЕ ВИХРИ ВАН ГОГА: мазки следуют строго за касательной потока
+        if (energy < 0.08) return ' ';
+        if (energy < 0.16) return '.';
+        if (energy < 0.24) return ':';
+
+        if (brushStyle === 'ultra_dense') {
+          if (energy > 0.85) return '▓';
+          if (energy > 0.70) return '▒';
+          if (energy > 0.56) return '░';
+          if (deg < 24 || deg > 156) return '≈';
+          if (deg < 66) return '/';
+          if (deg < 114) return phaseSeed > 0.5 ? '(' : ')';
+          return '\\';
+        }
+
+        if (brushStyle === 'fine') {
+          if (deg < 24 || deg > 156) return energy > 0.65 ? '=' : '~';
+          if (deg < 66) return '/';
+          if (deg < 114) return '|';
+          return '\\';
+        }
+
+        // Классический Van Gogh Impasto: выразительные рельефные дуги и волны
+        if (deg < 24 || deg > 156) {
+          // Горизонтальное течение
+          if (energy > 0.82) return '≈';
+          if (energy > 0.60) return '~';
+          if (energy > 0.38) return '=';
+          return '-';
+        } else if (deg < 66) {
+          // Восходящая дуга спирали
+          if (energy > 0.80) return '#';
+          if (energy > 0.55) return '/';
+          return '(';
+        } else if (deg < 114) {
+          // Вертикальный разворот вихря
+          if (energy > 0.82) return '▒';
+          if (energy > 0.58) return phaseSeed > 0.5 ? '(' : ')';
+          return '|';
+        } else {
+          // Нисходящая дуга спирали
+          if (energy > 0.80) return '+';
+          if (energy > 0.55) return '\\';
+          return ')';
+        }
+      }
+
+      // =========================================================================
+      // 5. ГЕНЕРАТОР КАДРА «ЗВЁЗДНОЙ НОЧИ» ВАН ГОГА (1889)
+      // =========================================================================
+      function renderStarryNightFrame(t) {
+        const { cols, rows, charW, charH, fontSize, brushStyle } = state;
+
+        // Глубокий ночной фон терминала
+        ctx.fillStyle = '#05070d';
+        ctx.fillRect(0, 0, cols * charW + 20, rows * charH + 20);
+
+        ctx.font = `600 ${fontSize}px "JetBrains Mono", "Consolas", monospace`;
+        ctx.textBaseline = 'top';
+
+        const invCols = 1 / Math.max(1, cols - 1);
+        const invRows = 1 / Math.max(1, rows - 1);
+        const aspect = (cols * charW) / Math.max(1, rows * charH);
+
+        // Координаты двух главных сцепленных спиральных вихрей облаков в центре неба
+        const v1u = 0.52 + 0.014 * Math.sin(t * 0.45);
+        const v1v = 0.34 + 0.010 * Math.cos(t * 0.38);
+        const v2u = 0.355 + 0.012 * Math.cos(t * 0.42);
+        const v2v = 0.43 + 0.012 * Math.sin(t * 0.50);
+
+        // Цветовая палитра «Звёздной ночи»
+        const C_NIGHT_DEEP = [9, 22, 56];       // #091638 глубокий ультрамарин
+        const C_COBALT     = [26, 75, 192];     // #1a4bc0 насыщенный кобальт
+        const C_CERULEAN   = [45, 148, 228];    // #2d94e4 бирюзово-голубой
+        const C_ICE_BLUE   = [156, 206, 255];   // #9cceff светло-голубой гребень
+        const C_CREAM_WHT  = [248, 251, 255];   // #f8fbff яркий белый мазок
+
+        const C_GOLD_HALO  = [250, 204, 21];    // #facc15 золотистый ореол
+        const C_AMBER_MOON = [245, 158, 11];    // #f59e0b оранжево-жёлтый полумесяц
+        const C_LEMON_CORE = [254, 249, 195];   // #fef9c3 лимонно-белое ядро звезды
+
+        const C_CYPRESS_BK = [6, 12, 18];       // #060c12 чёрно-зелёный силуэт кипариса
+        const C_CYPRESS_OL = [24, 46, 36];      // #182e24 тёмно-оливковый оттенок
+        const C_CYPRESS_BR = [54, 38, 28];      // #36261c тёмно-коричневый ствол/подсветка
+
+        const C_ALPINE_IND = [14, 31, 78];      // #0e1f4e индиго хребтов Альп
+        const C_ALPINE_BLU = [34, 88, 184];     // #2258b8 освещённые волны склонов
+        const C_TOWN_DARK  = [13, 24, 52];      // #0d1834 крыши Сен-Реми
+        const C_WINDOW_YL  = [253, 224, 71];    // #fde047 тёплые огоньки в окнах
+
+        for (let r = 0; r < rows; r++) {
+          const v = r * invRows; // 0 (верх) .. 1 (низ)
+          const yPos = r * charH;
+
+          for (let c = 0; c < cols; c++) {
+            const u = c * invCols; // 0 (лево) .. 1 (право)
+            const phaseSeed = (Math.sin(u * 91.7 + v * 47.3) + 1) * 0.5;
+
+            // -----------------------------------------------------------------
+            // СЛОЙ 1: ВЫСОКИЙ КИПАРИС СЛЕВА (u ~ 0.08..0.24, от v=1 до v=0.025)
+            // -----------------------------------------------------------------
+            const cypressCenter = 0.145 + 0.022 * Math.sin(v * 6.5 - 0.8) + 0.008 * Math.sin(v * 18.0 - t * 1.3);
+            const heightFactor = clamp01((v - 0.022) / 0.978);
+            const flameNotch = 0.015 * Math.sin(v * 25.0 + u * 18.0 - t * 1.1) + 0.009 * Math.cos(v * 15.0 - t * 0.85);
+            const halfWidth = Math.pow(heightFactor, 0.72) * 0.088 + flameNotch;
+            const distCypress = Math.abs(u - cypressCenter);
+
+            if (v >= 0.022 && distCypress < halfWidth) {
+              const rib = Math.sin((u - cypressCenter) * 92.0 + Math.sin(v * 14.0 - t * 0.8) * 2.1);
+              const edgeRatio = distCypress / Math.max(0.001, halfWidth); // 0 в центре, 1 на краю
+              const energy = clamp01(0.45 + 0.35 * (1.0 - edgeRatio) + 0.25 * rib);
+              const tangentAngle = Math.PI * 0.5 + 0.34 * Math.cos(v * 11.0 - t * 0.9);
+              const ch = pickImpastoGlyph(tangentAngle, energy, 'cypress', brushStyle, phaseSeed);
+
+              let rgb;
+              if (edgeRatio > 0.78 && rib > 0.15) {
+                // Тонкая тёмно-коричневая и оливковая подсветка пламенных краёв
+                rgb = mixRGB(C_CYPRESS_OL, C_CYPRESS_BR, 0.55);
+              } else if (rib > 0.52) {
+                rgb = C_CYPRESS_OL;
+              } else {
+                rgb = mixRGB(C_CYPRESS_BK, C_CYPRESS_OL, energy * 0.65);
+              }
+
+              ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+              ctx.fillText(ch, c * charW, yPos);
+              continue;
+            }
+
+            // -----------------------------------------------------------------
+            // СЛОЙ 2: ХРЕБТЫ АЛЬП И ГОРОДОК СЕН-РЕМИ ВНИЗУ (v > 0.68)
+            // -----------------------------------------------------------------
+            const alpineRidge1 = 0.70 + 0.032 * Math.sin(u * 9.5 + 0.4) + 0.016 * Math.cos(u * 21.0);
+            const alpineRidge2 = 0.77 + 0.024 * Math.cos(u * 11.0 - 0.7) + 0.012 * Math.sin(u * 17.0);
+
+            if (v > alpineRidge1) {
+              if (v > alpineRidge2) {
+                // Городок Сен-Реми
+                const inTownZone = u > 0.25 && u < 0.93 && v > 0.79 && v < 0.95;
+                if (inTownZone) {
+                  const houseGridU = Math.sin(u * 118.0);
+                  const houseGridV = Math.cos(v * 80.0);
+                  const isWindow =
+                    houseGridU > 0.75 &&
+                    houseGridV > 0.60 &&
+                    ((Math.sin(u * 313.0 + v * 197.0) + 1) * 0.5) > 0.42;
+
+                  if (isWindow) {
+                    const flicker = 0.82 + 0.18 * Math.sin(t * 3.5 + u * 50.0);
+                    const rgb = mixRGB(C_AMBER_MOON, C_WINDOW_YL, flicker);
+                    ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                    ctx.fillText('▓', c * charW, yPos);
+                    continue;
+                  }
+
+                  const wallWave = Math.sin(u * 55.0 + v * 30.0);
+                  const rgb = wallWave > 0.22 ? mixRGB(C_TOWN_DARK, C_CERULEAN, 0.45) : C_TOWN_DARK;
+                  const ch = pickImpastoGlyph(0, wallWave > 0.35 ? 0.62 : 0.32, 'village', brushStyle, phaseSeed);
+                  ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                  ctx.fillText(ch, c * charW, yPos);
+                  continue;
+                }
+
+                // Передний план полей и кустарников под городком
+                const fieldWave = Math.sin(u * 24.0 + Math.sin(v * 20.0) * 1.5);
+                const rgb = mixRGB(C_ALPINE_IND, C_CYPRESS_OL, (fieldWave + 1) * 0.38);
+                const ch = pickImpastoGlyph(0.15 * fieldWave, 0.45, 'swirl', brushStyle, phaseSeed);
+                ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                ctx.fillText(ch, c * charW, yPos);
+                continue;
+              } else {
+                // Волнистые тёмно-синие и индиго хребты Альп
+                const slopeAngle = 0.28 * Math.cos(u * 9.5 + 0.4);
+                const band = Math.sin((v - alpineRidge1) * 85.0 + Math.sin(u * 18.0) * 1.6);
+                const energy = clamp01(0.45 + 0.35 * band);
+                const rgb = band > 0.45 ? mixRGB(C_ALPINE_BLU, C_ICE_BLUE, 0.45) : mixRGB(C_ALPINE_IND, C_ALPINE_BLU, energy);
+                const ch = pickImpastoGlyph(slopeAngle, energy, 'swirl', brushStyle, phaseSeed);
+                ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                ctx.fillText(ch, c * charW, yPos);
+                continue;
+              }
+            }
+
+            // Острый шпиль церкви Сен-Реми, уходящий вверх за линию холмов (u = 0.615, v от 0.535 до 0.80)
+            const spireCenter = 0.615;
+            if (v >= 0.535 && v <= 0.80) {
+              const spireProgress = (v - 0.535) / 0.265;
+              const spireHalfW = 0.002 + spireProgress * 0.014;
+              if (Math.abs(u - spireCenter) < spireHalfW) {
+                const isLitEdge = u < spireCenter;
+                const rgb = isLitEdge ? mixRGB(C_ICE_BLUE, C_CREAM_WHT, 0.72) : C_COBALT;
+                const ch = spireProgress < 0.32 ? '|' : isLitEdge ? '/' : '\\';
+                ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                ctx.fillText(ch, c * charW, yPos);
+                continue;
+              }
+            }
+
+            // -----------------------------------------------------------------
+            // СЛОЙ 3: ПОЛУМЕСЯЦ В ПРАВОМ ВЕРХНЕМ УГЛУ И 11 ЗВЁЗД С ОРЕОЛАМИ
+            // -----------------------------------------------------------------
+            const mdu = (u - MOON.u) * aspect;
+            const mdv = v - MOON.v;
+            const mDist = Math.sqrt(mdu * mdu + mdv * mdv);
+
+            const cutU = (u - (MOON.u - 0.022)) * aspect;
+            const cutV = v - (MOON.v - 0.012);
+            const cutDist = Math.sqrt(cutU * cutU + cutV * cutV);
+
+            if (mDist < MOON.rOuter && cutDist > MOON.rOuter * 0.76) {
+              const coreGlow = clamp01(1.0 - mDist / MOON.rOuter);
+              const rgb = mixRGB(C_AMBER_MOON, C_LEMON_CORE, 0.5 + 0.5 * coreGlow);
+              ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+              ctx.fillText(coreGlow > 0.45 ? '@' : '#', c * charW, yPos);
+              continue;
+            }
+
+            if (mDist < MOON.rHalo) {
+              const ringPulse = Math.sin(mDist * 96.0 - t * 2.4);
+              const falloff = clamp01(1.0 - mDist / MOON.rHalo);
+              if (ringPulse > -0.25 || falloff > 0.55) {
+                const tangent = Math.atan2(mdv, mdu) + Math.PI * 0.5;
+                const energy = clamp01(falloff * 0.85 + ringPulse * 0.25);
+                const rgb = falloff > 0.62
+                  ? mixRGB(C_GOLD_HALO, C_AMBER_MOON, 0.48)
+                  : mixRGB(C_CERULEAN, C_GOLD_HALO, falloff * 1.25);
+                const ch = pickImpastoGlyph(tangent, energy, 'celestial', brushStyle, phaseSeed);
+                ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                ctx.fillText(ch, c * charW, yPos);
+                continue;
+              }
+            }
+
+            // 11 звёзд
+            let renderedStar = false;
+            for (let s = 0; s < STARS.length; s++) {
+              const st = STARS[s];
+              const sdu = (u - st.u) * aspect;
+              const sdv = v - st.v;
+              const sDist = Math.sqrt(sdu * sdu + sdv * sdv);
+              const pulse = 1.0 + 0.14 * Math.sin(t * 2.6 + st.phase);
+              const outerR = st.r * 2.38 * pulse;
+
+              if (sDist < outerR) {
+                const coreR = st.r * 0.52;
+                const tangent = Math.atan2(sdv, sdu) + Math.PI * 0.5;
+
+                if (sDist < coreR) {
+                  const rgb = st.venus ? C_CREAM_WHT : C_LEMON_CORE;
+                  ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                  ctx.fillText(st.venus ? '@' : '*', c * charW, yPos);
+                  renderedStar = true;
+                  break;
+                } else {
+                  const ringWave = Math.sin(sDist * 135.0 - t * 2.8 + st.phase);
+                  const normDist = sDist / outerR;
+                  if (ringWave > -0.22 || normDist < 0.55) {
+                    const energy = clamp01((1.0 - normDist) * 0.9 + ringWave * 0.2);
+                    const baseGold = st.venus ? mixRGB(C_GOLD_HALO, C_CREAM_WHT, 0.48) : C_GOLD_HALO;
+                    const rgb = normDist < 0.62
+                      ? baseGold
+                      : mixRGB(C_ICE_BLUE, baseGold, (1.0 - normDist) * 1.6);
+                    const ch = pickImpastoGlyph(tangent, energy, 'celestial', brushStyle, phaseSeed);
+                    ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+                    ctx.fillText(ch, c * charW, yPos);
+                    renderedStar = true;
+                    break;
+                  }
+                }
+              }
+            }
+            if (renderedStar) continue;
+
+            // -----------------------------------------------------------------
+            // СЛОЙ 4: СПИРАЛЬНЫЕ ВИХРИ ОБЛАКОВ В ЦЕНТРЕ НЕБА
+            // -----------------------------------------------------------------
+            const d1u = (u - v1u) * aspect;
+            const d1v = v - v1v;
+            const r1 = Math.sqrt(d1u * d1u + d1v * d1v) + 0.0001;
+            const w1Strength = Math.exp(-r1 * r1 * 18.0);
+            const v1x = (-d1v / r1) * w1Strength * 1.48 - (d1u / r1) * w1Strength * 0.25;
+            const v1y = (d1u / r1) * w1Strength * 1.48 - (d1v / r1) * w1Strength * 0.25;
+
+            const d2u = (u - v2u) * aspect;
+            const d2v = v - v2v;
+            const r2 = Math.sqrt(d2u * d2u + d2v * d2v) + 0.0001;
+            const w2Strength = Math.exp(-r2 * r2 * 24.0);
+            const v2x = (d2v / r2) * w2Strength * 1.18;
+            const v2y = (-d2u / r2) * w2Strength * 1.18;
+
+            const windX = 0.65;
+            const windY = 0.24 * Math.cos(u * 8.5 - t * 0.7) * Math.exp(-Math.pow(v - 0.35, 2) * 3.0);
+
+            const flowX = v1x + v2x + windX;
+            const flowY = v1y + v2y + windY;
+            const flowAngle = Math.atan2(flowY, flowX);
+
+            const spiralPhase1 = r1 * 34.0 + Math.atan2(d1v, d1u) * 2.0 - t * 1.75;
+            const spiralPhase2 = r2 * 38.0 - Math.atan2(d2v, d2u) * 2.0 - t * 1.55;
+            const waveBand = v * 26.0 + Math.sin(u * 9.0 - t * 0.8) * 1.9 + Math.cos(u * 17.0 + v * 8.0) * 0.6;
+
+            const vortexInfluence = clamp01((w1Strength + w2Strength) * 1.38);
+            const swirlRibbon =
+              Math.sin(spiralPhase1) * w1Strength +
+              Math.sin(spiralPhase2) * w2Strength +
+              Math.sin(waveBand * Math.PI) * (1.0 - vortexInfluence * 0.65) * 0.72;
+
+            const dashPulse = Math.sin(u * 62.0 * Math.cos(flowAngle) + v * 62.0 * Math.sin(flowAngle) - t * 2.1);
+            const energy = clamp01(0.46 + swirlRibbon * 0.42 + dashPulse * 0.14 + vortexInfluence * 0.16);
+
+            let rgb;
+            if (energy < 0.30) {
+              rgb = mixRGB(C_NIGHT_DEEP, C_COBALT, energy / 0.30);
+            } else if (energy < 0.58) {
+              rgb = mixRGB(C_COBALT, C_CERULEAN, (energy - 0.30) / 0.28);
+            } else if (energy < 0.80) {
+              rgb = mixRGB(C_CERULEAN, C_ICE_BLUE, (energy - 0.58) / 0.22);
+            } else {
+              rgb = mixRGB(C_ICE_BLUE, C_CREAM_WHT, (energy - 0.80) / 0.20);
+            }
+
+            const ch = pickImpastoGlyph(flowAngle, energy, 'swirl', brushStyle, phaseSeed);
+            ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+            ctx.fillText(ch, c * charW, yPos);
+          }
+        }
+      }
+
+      // =========================================================================
+      // 6. УПРАВЛЕНИЕ РАЗВОРАЧИВАНИЕМ ТЕРМИНАЛА И ВСТУПИТЕЛЬНЫМИ ТИТРАМИ
+      // =========================================================================
+      function setTerminalExpanded(expanded, animated = true) {
+        state.isExpanded = expanded;
+        terminalPane.style.height = '';
+
+        if (animated) {
+          terminalPane.classList.add('animated-transition');
+        } else {
+          terminalPane.classList.remove('animated-transition');
+        }
+
+        if (expanded) {
+          terminalPane.classList.add('expanded');
+          iconChevron.style.transform = 'rotate(180deg)';
+        } else {
+          terminalPane.classList.remove('expanded');
+          iconChevron.style.transform = 'rotate(0deg)';
+        }
+      }
+
+      function triggerIntroSequence() {
+        state.introStartTime = performance.now();
+        state.introActive = true;
+
+        setTerminalExpanded(false, false);
+        void terminalPane.offsetHeight;
+      }
+
+      function updateIntroTimeline(now) {
+        if (!state.introActive) return;
+
+        const elapsed = (now - state.introStartTime) / 1000;
+
+        if (elapsed >= 0.35 && !state.isExpanded) {
+          setTerminalExpanded(true, true);
+          state.introActive = false;
+        }
+      }
+
+      // =========================================================================
+      // 7. ГЛАВНЫЙ ЦИКЛ АНИМАЦИИ (~24 FPS)
+      // =========================================================================
+      function animationLoop(now) {
+        requestAnimationFrame(animationLoop);
+
+        updateIntroTimeline(now);
+
+        const frameInterval = 1000 / state.targetFps;
+        const delta = now - state.lastFrameTime;
+
+        if (delta >= frameInterval) {
+          state.lastFrameTime = now - (delta % frameInterval);
+          state.simTime += (delta / 1000) * state.speed;
+          state.frameCount++;
+
+          renderStarryNightFrame(state.simTime);
+        }
+      }
+
+      // =========================================================================
+      // 8. ИНТЕРАКТИВНОСТЬ: ПЕРЕТАСКИВАНИЕ РАЗДЕЛИТЕЛЯ, HUD И ГОРЯЧИЕ КЛАВИШИ
+      // =========================================================================
+      let isDraggingSash = false;
+
+      sash.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        isDraggingSash = true;
+        sash.classList.add('dragging');
+        terminalPane.classList.remove('animated-transition');
+      });
+
+      sash.addEventListener('touchstart', () => {
+        isDraggingSash = true;
+        sash.classList.add('dragging');
+        terminalPane.classList.remove('animated-transition');
+      }, { passive: true });
+
+      function handleSashMove(clientY) {
+        if (!isDraggingSash) return;
+        const shellRect = document.getElementById('laptop-shell').getBoundingClientRect();
+        const newHeight = shellRect.bottom - clientY - 22;
+        const minH = 90;
+        const maxH = shellRect.height * 0.88;
+        const clamped = Math.max(minH, Math.min(maxH, newHeight));
+        terminalPane.style.height = `${clamped}px`;
+        state.isExpanded = clamped > shellRect.height * 0.45;
+        iconChevron.style.transform = state.isExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
+      }
+
+      window.addEventListener('mousemove', (e) => {
+        handleSashMove(e.clientY);
+        wakeHud();
+      });
+
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches[0]) {
+          handleSashMove(e.touches[0].clientY);
+        }
+        wakeHud();
+      }, { passive: true });
+
+      window.addEventListener('mouseup', () => {
+        if (isDraggingSash) {
+          isDraggingSash = false;
+          sash.classList.remove('dragging');
+        }
+      });
+
+      window.addEventListener('touchend', () => {
+        if (isDraggingSash) {
+          isDraggingSash = false;
+          sash.classList.remove('dragging');
+        }
+      });
+
+      btnReplay.addEventListener('click', () => {
+        triggerIntroSequence();
+      });
+
+      btnRunCode.addEventListener('click', () => {
+        triggerIntroSequence();
+      });
+
+      btnToggleExpand.addEventListener('click', () => {
+        setTerminalExpanded(!state.isExpanded, true);
+      });
+
+      selectBrush.addEventListener('change', (e) => {
+        state.brushStyle = e.target.value;
+        resizeCanvas();
+      });
+
+      rangeSpeed.addEventListener('input', (e) => {
+        state.speed = parseFloat(e.target.value) || 1.0;
+        speedVal.textContent = `${state.speed.toFixed(1)}×`;
+      });
+
+      let hudTimeout = null;
+      function wakeHud() {
+        hudControls.classList.remove('hud-hidden');
+        clearTimeout(hudTimeout);
+        hudTimeout = setTimeout(() => {
+          hudControls.classList.add('hud-hidden');
+        }, 3200);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        wakeHud();
+        if (e.key === 'r' || e.key === 'R') {
+          triggerIntroSequence();
+        }
+      });
+
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        triggerIntroSequence();
+        wakeHud();
+        requestAnimationFrame(animationLoop);
+      });
+    })();
+  </script>
+</body>
+</html>
